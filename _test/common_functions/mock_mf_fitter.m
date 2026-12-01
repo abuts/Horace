@@ -8,12 +8,37 @@ classdef mock_mf_fitter < mf_fitter_base
         name = 'mock_fminsearch'
     end
 
+    properties (Constant, Access = protected)
+        default_fit_control_parameters_ = [1e-4, 200, 1e-6]
+    end
+
+    properties (Access = protected)
+        fit_control_parameters_ = mock_mf_fitter.default_fit_control_parameters_
+    end
+
+    properties (Dependent)
+        fit_control_parameters
+    end
+
     methods
         function obj = mock_mf_fitter()
+        end
+
+        function val = get.fit_control_parameters(obj)
+            val = obj.fit_control_parameters_;
+        end
+
+        function obj = set.fit_control_parameters(obj, val)
+            obj.fit_control_parameters_ = obj.validate_fcp_3vec_( ...
+                val, 'HERBERT:mock_mf_fitter:invalid_argument', 0, true, false);
         end
     end
 
     methods (Access = protected)
+        function val = get_default_fit_control_parameters_(~)
+            val = mock_mf_fitter.default_fit_control_parameters_;
+        end
+
         function [p_best, sig, cor, chisqr_red, converged] = minimize_( ...
                 ~, eval_fn, yval, wt, pfin, ~, ~)
             npfree = numel(pfin);

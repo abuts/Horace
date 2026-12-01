@@ -207,5 +207,140 @@ classdef test_mf_fitter < TestCase
             assertTrue(fp_free.converged);
             assertElementsAlmostEqual(fp_free.p, [10, 0, 1], 'absolute', 1e-2);
         end
+
+        function test_fit_control_parameters_setters_for_all_fitters(~)
+            specs = { ...
+                @mf_fitter_lsqr,         [1e-4,  20, 1e-3], 'HERBERT:mf_fitter_lsqr:invalid_argument',         false, true; ...
+                @mf_fitter_fminsearch,   [1e-4, 600, 1e-6], 'HERBERT:mf_fitter_fminsearch:invalid_argument',   true,  false; ...
+                @mf_fitter_lsqnonlin,    [1e-4, 100, 1e-6], 'HERBERT:mf_fitter_lsqnonlin:invalid_argument',    false, false; ...
+                @mf_fitter_particleswarm,[1e-4, 200, 1e-6], 'HERBERT:mf_fitter_particleswarm:invalid_argument',true,  false; ...
+                @mock_mf_fitter,         [1e-4, 200, 1e-6], 'HERBERT:mock_mf_fitter:invalid_argument',         true,  false  ...
+            };
+
+            for k = 1:size(specs, 1)
+                ctor = specs{k, 1};
+                expected_default = specs{k, 2};
+                err_id = specs{k, 3};
+                allow_zero_dp = specs{k, 4};
+                allow_neg_tol = specs{k, 5};
+
+                f = ctor();
+                assertEqual(f.fit_control_parameters, expected_default);
+
+                % Valid row & column 3-element vectors
+                f.fit_control_parameters = [1e-3, 50, 1e-5];
+                assertEqual(f.fit_control_parameters, [1e-3, 50, 1e-5]);
+
+                f.fit_control_parameters = [2e-4; 0; 1e-4];
+                assertEqual(f.fit_control_parameters, [2e-4, 0, 1e-4]);
+
+                % Negative dp is valid (central finite differences)
+                f.fit_control_parameters = [-1e-4, 15, 1e-4];
+                assertEqual(f.fit_control_parameters, [-1e-4, 15, 1e-4]);
+
+                % Integer-valued non-double numeric input converts cleanly to double row
+                f.fit_control_parameters = single([1e-3, 25, 1e-5]);
+                assertEqual(class(f.fit_control_parameters), 'double');
+                assertElementsAlmostEqual(f.fit_control_parameters, [1e-3, 25, 1e-5], 'absolute', 1e-7);
+
+                % Zero / tiny dp handling differs by fitter
+                if allow_zero_dp
+                    f.fit_control_parameters = [0, 10, 1e-5];
+                    assertEqual(f.fit_control_parameters, [0, 10, 1e-5]);
+                else
+                    assertExceptionThrown(@() assign_fcp(f, [0, 10, 1e-5]), err_id);
+                    assertExceptionThrown(@() assign_fcp(f, [1e-13, 10, 1e-5]), err_id);
+                end
+
+                % Negative tol handling differs by fitter
+                if allow_neg_tol
+                    f.fit_control_parameters = [1e-4, 20, -1e-5];
+                    assertEqual(f.fit_control_parameters, [1e-4, 20, -1e-5]);
+                else
+                    assertExceptionThrown(@() assign_fcp(f, [1e-4, 20, -1e-5]), err_id);
+                end
+
+                % Common invalid inputs must throw child-specific invalid_argument
+                bad_inputs = { ...
+                    [], ...
+                    [1e-4, 20], ...
+                    [1e-4, 20, 1e-3, 1], ...
+                    ones(1, 1, 3), ...
+                    'invalid', ...
+                    {1e-4, 20, 1e-3}, ...
+                    [1e-4 + 1i, 20, 1e-3], ...
+                    [NaN, 20, 1e-3], ...
+                    [1e-4, 20, Inf], ...
+                    [1e-4, -1, 1e-3], ...
+                    [1e-4, 10.5, 1e-3] ...
+                };
+                for j = 1:numel(bad_inputs)
+                    assertExceptionThrown(@() assign_fcp(f, bad_inputs{j}), err_id);
+                end
+
+                % Reset restores subclass default
+                f = f.reset_fit_control_parameters();
+                assertEqual(f.fit_control_parameters, expected_default);
+            end
+        end
+
+        function test_set_option_fit_control_parameters_updates_selected_fitter(~)
+            clob = set_temporary_config_options(hor_config, 'fitting_method', 'lsqr'); %#ok<NASGU>
+            x = linspace(-4, 4, 25)';
+            y = 10 * exp(-0.5 * (x / 1.0).^2);
+            e = 0.05 * ones(size(x));
+            gauss_fn = @(xv, p) p(1) * exp(-0.5 * ((xv - p(2)) / p(3)).^2);
+
+            kk = mfclass(x, y, e);
+            kk = kk.set_fun(gauss_fn, [7, 0.2, 1.4]);
+            assertEqual(kk.fitter.fit_control_parameters, [1e-4, 20, 1e-3]);
+            assertEqual(kk.get_options('fit_control_parameters'), [1e-4, 20, 1e-3]);
+
+            % lsqr accepts negative tol via set_options and propagates to kk.fitter
+            kk = kk.set_options('fit_control_parameters', [1e-3, 35, -1e-5]);
+            assertEqual(kk.fitter.fit_control_parameters, [1e-3, 35, -1e-5]);
+            assertEqual(kk.get_options('fit_control_parameters'), [1e-3, 35, -1e-5]);
+
+            % Switching fitter updates options to the new fitter's defaults
+            kk = kk.set_fitter('fminsearch');
+            assertEqual(kk.fitter.fit_control_parameters, [1e-4, 600, 1e-6]);
+            assertEqual(kk.get_options('fit_control_parameters'), [1e-4, 600, 1e-6]);
+
+            % fminsearch rejects negative tol via set_options
+            assertExceptionThrown(@() kk.set_options('fit_control_parameters', [1e-4, 50, -1e-5]), ...
+                'error_message:throw');
+
+            % Setting fit_control_parameters updates selected fminsearch fitter and affects fit
+            clob_warn = set_temporary_warning('off', 'HERBERT:mf_fitter_fminsearch:not_converged'); %#ok<NASGU>
+            kk_1iter = kk.set_options('fit_control_parameters', [1e-4, 1, 1e-6]);
+            assertEqual(kk_1iter.fitter.fit_control_parameters, [1e-4, 1, 1e-6]);
+            [~, fp_short] = kk_1iter.fit();
+            assertFalse(fp_short.converged);
+
+            kk_def = kk_1iter.set_options('fit_control_parameters', '-default');
+            assertEqual(kk_def.fitter.fit_control_parameters, [1e-4, 600, 1e-6]);
+            assertEqual(kk_def.get_options('fit_control_parameters'), [1e-4, 600, 1e-6]);
+
+            % Pre-configured fitter object syncs options on set_fitter
+            custom = mock_mf_fitter();
+            custom.fit_control_parameters = [0, 250, 1e-5];
+            kk_custom = kk_def.set_fitter(custom);
+            assertEqual(kk_custom.fitter.fit_control_parameters, [0, 250, 1e-5]);
+            assertEqual(kk_custom.get_options('fit_control_parameters'), [0, 250, 1e-5]);
+
+            % Non-explicit fitter resolved from hor_config also receives set_options updates
+            kk_auto = mfclass(x, y, e);
+            set(hor_config, 'fitting_method', 'fminsearch', '-buffer');
+            assertEqual(kk_auto.get_options('fit_control_parameters'), [1e-4, 600, 1e-6]);
+            kk_auto = kk_auto.set_options('fit_control_parameters', [0, 150, 1e-5]);
+            assertTrue(isa(kk_auto.fitter, 'mf_fitter_fminsearch'));
+            assertEqual(kk_auto.fitter.fit_control_parameters, [0, 150, 1e-5]);
+            assertEqual(kk_auto.get_options('fit_control_parameters'), [0, 150, 1e-5]);
+        end
     end
+end
+
+function out = assign_fcp(f, val)
+f.fit_control_parameters = val;
+out = f;
 end

@@ -1,47 +1,40 @@
-function [val, ok, mess] = set_option_fit_control_parameters (val_in)
-% Set fit control parameters
+function [val, ok, mess, obj] = set_option_fit_control_parameters (obj, val_in)
+% Set fit control parameters on the currently selected mf_fitter
 %
 % Standard format function: must allow the following:
 %
 % Fill default:
-%   >> [val, ok, mess] = set_option_optname
+%   >> [val, ok, mess, obj] = set_option_fit_control_parameters (obj)
 %
 % Set value, checking if ok and parsing if necessary; mess='' if OK, error message if not
-%   >> [val, ok, mess] = set_option_optname (val_in)
+%   >> [val, ok, mess, obj] = set_option_fit_control_parameters (obj, val_in)
 
 
 % Original author: T.G.Perring
 %
-% $Revision:: 840 ($Date:: 2020-02-10 16:05:56 +0000 (Mon, 10 Feb 2020) $)
 
 
-ok=true;
-mess='';
-if nargin==0
-    % Default
-    rel_step = 1e-4;
-    max_iter = 20;
-    tol_chisqr = 1e-3;
-    val = [rel_step, max_iter, tol_chisqr];
-    
+ok = true;
+mess = '';
+fitter = obj.resolve_fitter_();
+
+if nargin < 2
+    % Default for the selected fitter
+    fitter = fitter.reset_fit_control_parameters();
+    val = fitter.fit_control_parameters;
+    obj.fitter_ = fitter;
 else
-    % Check values are OK
-    if isnumeric(val_in) && numel(val_in)==3
-        if size(val_in,1) == 3
-            val = val_in(:)';
+    % Delegate validation and storage to the selected fitter
+    try
+        fitter.fit_control_parameters = val_in;
+        val = fitter.fit_control_parameters;
+        obj.fitter_ = fitter;
+    catch ME
+        if endsWith(ME.identifier, ':invalid_argument')
+            [val, ok, mess] = set_option_error_return(ME.message);
         else
-            val = val_in(:);            
+            rethrow(ME);
         end
-        if val_in(1)<0
-            [val,ok,mess] = set_option_error_return('Relative step length must be >= 0'); return
-        end
-        if val_in(2)<0 || rem(val_in(2),1)~=0
-            [val,ok,mess] = set_option_error_return('Maximum number of iterations must be an integer >= 0'); return
-        end
-    else
-        mess={'Fit control parameters must be a numeric vector with three elements:',...
-            '[rel_step, max_iter, tol_chisqr]'};
-        [val,ok,mess] = set_option_error_return(mess); return
     end
 end
 

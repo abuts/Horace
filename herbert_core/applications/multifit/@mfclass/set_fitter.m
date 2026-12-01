@@ -19,32 +19,31 @@ function obj = set_fitter(obj, val)
 %   val     Scalar mf_fitter_base object, fitter name ('lsqr', 'fminsearch',
 %           'lsqnonlin', 'particleswarm'), or '-default'.
 
-if nargin < 2 || isempty(val)
+is_default = (nargin < 2 || isempty(val));
+if ~is_default && (ischar(val) || (isstring(val) && isscalar(val)))
+    key = lower(char(val));
+    is_default = strcmp(key, '-default') || strcmp(key, 'default') || ...
+        (numel(key) >= 2 && strncmp(key, '-default', numel(key)));
+end
+
+if is_default
     obj.fitter_is_explicit_ = false;
     obj.fitter_ = mf_get_fitter();
-    return
-end
-
-if (ischar(val) || (isstring(val) && isscalar(val)))
-    key = lower(char(val));
-    if strcmp(key, '-default') || strcmp(key, 'default') || ...
-            (numel(key) >= 2 && strncmp(key, '-default', numel(key)))
-        obj.fitter_is_explicit_ = false;
-        obj.fitter_ = mf_get_fitter();
-        return
+else
+    try
+        resolved = mf_get_fitter(val);
+    catch ME
+        if strcmp(ME.identifier, 'HERBERT:mf_get_fitter:invalid_argument')
+            error('HERBERT:mfclass:invalid_argument', '%s', ME.message);
+        else
+            rethrow(ME);
+        end
     end
+    obj.fitter_ = resolved;
+    obj.fitter_is_explicit_ = true;
 end
 
-try
-    resolved = mf_get_fitter(val);
-catch ME
-    if strcmp(ME.identifier, 'HERBERT:mf_get_fitter:invalid_argument')
-        error('HERBERT:mfclass:invalid_argument', '%s', ME.message);
-    else
-        rethrow(ME);
-    end
+if isstruct(obj.options_) && isfield(obj.options_, 'fit_control_parameters')
+    obj.options_.fit_control_parameters = obj.fitter_.fit_control_parameters;
 end
-
-obj.fitter_ = resolved;
-obj.fitter_is_explicit_ = true;
 end

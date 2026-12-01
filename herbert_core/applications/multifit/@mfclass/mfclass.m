@@ -400,8 +400,8 @@ classdef mfclass
             else
                 error('HERBERT:mf_class:invalid_argument',mess)
             end
-            obj = set_options(obj,'-default');
             obj = set_fitter(obj,'-default');
+            obj = set_options(obj,'-default');
             %--------------------------------------------------------------------------------------
             %--------------------------------------------------------------------------------------
         end
@@ -600,6 +600,9 @@ classdef mfclass
 
         function out = get.options(obj)
             out = obj.options_;
+            if isstruct(out) && isfield(out, 'fit_control_parameters')
+                out.fit_control_parameters = obj.resolve_fitter_().fit_control_parameters;
+            end
         end
 
         function out = get.fitter(obj)

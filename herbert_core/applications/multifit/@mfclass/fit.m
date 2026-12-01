@@ -76,9 +76,11 @@ bf_pass_caller = obj.wrapfun_.bf_pass_caller;
 perform_fit = true;
 
 active_fitter = obj.resolve_fitter_(pfin, p_info);
+opts = obj.options_;
+opts.fit_control_parameters = active_fitter.fit_control_parameters;
 [pf, sig, cor, chisqr_red, converged] = ...
     active_fitter.fit(wmask, xye, fun_wrap, bfun_wrap, pin_wrap, bpin_wrap, ...
-    f_pass_caller, bf_pass_caller, pfin, p_info, obj.options_, perform_fit);
+    f_pass_caller, bf_pass_caller, pfin, p_info, opts, perform_fit);
 
 % Evaluate the data at the fitted parameter values
 %  On the face of it, it should not be necessary to re-evaluate the function,

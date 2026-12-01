@@ -19,6 +19,10 @@ classdef (Abstract) mf_fitter_base
         name    % Short identifier for the optimization algorithm
     end
 
+    properties (Abstract)
+        fit_control_parameters  % Control parameters for the fitting algorithm
+    end
+
     properties (Access = protected)
         bounds_ = []            % [] or struct('lb', col_vec, 'ub', col_vec)
         fitter_params_ = struct() % Extra solver-specific options
@@ -54,6 +58,11 @@ classdef (Abstract) mf_fitter_base
 
         function tf = get.requires_bounds(obj)
             tf = obj.requires_bounds_();
+        end
+
+        function obj = reset_fit_control_parameters(obj)
+            % Reset fit_control_parameters to this fitter's default values.
+            obj.fit_control_parameters = obj.get_default_fit_control_parameters_();
         end
 
         function obj = set_bounds(obj, varargin)
@@ -293,7 +302,7 @@ classdef (Abstract) mf_fitter_base
         function ctrl = parse_control_options_(obj, options)
             % Extract fit control parameters, listing level, and overrides from
             % fitter_params_.
-            fcp = [1e-4, 20, 1e-3];
+            fcp = obj.fit_control_parameters;
             listing = 0;
             if isstruct(options)
                 if isfield(options, 'fit_control_parameters') && ~isempty(options.fit_control_parameters)
@@ -310,9 +319,37 @@ classdef (Abstract) mf_fitter_base
             ctrl.listing = listing;
             ctrl.extra = obj.fitter_params_;
         end
+
+        function val = get_default_fit_control_parameters_(obj)
+            % Return default fit_control_parameters for this fitter class.
+            fresh = feval(class(obj));
+            val = fresh.fit_control_parameters;
+        end
     end
 
     methods (Static, Access = protected)
+        function val = validate_fcp_3vec_(val, err_id, min_abs_dp, allow_neg_dp, allow_neg_tol)
+            % Validate a 3-element [rel_step, max_iter, tol] fit control vector.
+            if ~isnumeric(val) || ~isreal(val) || ~isvector(val) || numel(val) ~= 3 || ~all(isfinite(val))
+                error(err_id, ...
+                    ['Fit control parameters must be a finite real numeric vector ', ...
+                     'with three elements: [rel_step, max_iter, tol]']);
+            end
+            val = double(val(:)');
+
+            if ~allow_neg_dp && val(1) < 0
+                error(err_id, 'Relative step length must be >= 0');
+            end
+            if min_abs_dp > 0 && abs(val(1)) < min_abs_dp
+                error(err_id, 'Relative step length magnitude must be >= %g', min_abs_dp);
+            end
+            if val(2) < 0 || rem(val(2), 1) ~= 0
+                error(err_id, 'Maximum number of iterations must be an integer >= 0');
+            end
+            if ~allow_neg_tol && val(3) < 0
+                error(err_id, 'Convergence tolerance must be >= 0');
+            end
+        end
         function [yval, wt] = extract_data_and_weights_(w, xye)
             % Extract column vectors of data values yval and weights 1/sigma.
             yval = cell(size(w));

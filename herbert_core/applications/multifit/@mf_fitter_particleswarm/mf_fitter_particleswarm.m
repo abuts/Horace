@@ -10,9 +10,30 @@ classdef mf_fitter_particleswarm < mf_fitter_base
         name = 'particleswarm'
     end
 
+    properties (Constant, Access = protected)
+        default_fit_control_parameters_ = [1e-2, 200, 1e-2]
+    end
+
+    properties (Access = protected)
+        fit_control_parameters_ = mf_fitter_particleswarm.default_fit_control_parameters_
+    end
+
+    properties (Dependent)
+        fit_control_parameters  % Control parameters [rel_step, max_iter, tol]
+    end
+
     methods
         function obj = mf_fitter_particleswarm()
             % Construct Particle Swarm global fitter.
+        end
+
+        function val = get.fit_control_parameters(obj)
+            val = obj.fit_control_parameters_;
+        end
+
+        function obj = set.fit_control_parameters(obj, val)
+            obj.fit_control_parameters_ = obj.validate_fcp_3vec_( ...
+                val, 'HERBERT:mf_fitter_particleswarm:invalid_argument', 0, true, false);
         end
     end
 
@@ -24,6 +45,10 @@ classdef mf_fitter_particleswarm < mf_fitter_base
     end
 
     methods (Access = protected)
+        function val = get_default_fit_control_parameters_(~)
+            val = mf_fitter_particleswarm.default_fit_control_parameters_;
+        end
+
         function tf = supports_bounds_(~)
             tf = true;
         end
@@ -60,13 +85,13 @@ classdef mf_fitter_particleswarm < mf_fitter_base
             if isfield(ctrl.extra, 'SwarmSize')
                 swarm_size = ctrl.extra.SwarmSize;
             end
-            max_iter = max(200, ctrl.max_iter);
+            max_iter = ctrl.max_iter;
             if isfield(ctrl.extra, 'MaxIterations')
                 max_iter = ctrl.extra.MaxIterations;
             elseif isfield(ctrl.extra, 'MaxIter')
                 max_iter = ctrl.extra.MaxIter;
             end
-            tol_fun = min(1e-6, max(abs(ctrl.tol), 1e-12));
+            tol_fun = ctrl.tol;
             if isfield(ctrl.extra, 'FunctionTolerance')
                 tol_fun = ctrl.extra.FunctionTolerance;
             end
@@ -123,7 +148,8 @@ classdef mf_fitter_particleswarm < mf_fitter_base
                     'WARNING: particleswarm did not converge (exitflag = %d)', exitflag);
             end
 
-            [sig, cor] = obj.estimate_covariance_(eval_fn, wt, p_best, chisqr_red, options);
+            cov_opts = struct('fit_control_parameters', [ctrl.dp, ctrl.max_iter, ctrl.tol]);
+            [sig, cor] = obj.estimate_covariance_(eval_fn, wt, p_best, chisqr_red, cov_opts);
         end
     end
 end

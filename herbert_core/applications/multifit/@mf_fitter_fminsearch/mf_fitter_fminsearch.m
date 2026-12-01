@@ -10,13 +10,38 @@ classdef mf_fitter_fminsearch < mf_fitter_base
         name = 'fminsearch'
     end
 
+    properties (Constant, Access = protected)
+        default_fit_control_parameters_ = [1e-2, 600, 1e-2]
+    end
+
+    properties (Access = protected)
+        fit_control_parameters_ = mf_fitter_fminsearch.default_fit_control_parameters_
+    end
+
+    properties (Dependent)
+        fit_control_parameters  % Control parameters [rel_step, max_iter, tol]
+    end
+
     methods
         function obj = mf_fitter_fminsearch()
             % Construct Nelder-Mead simplex fitter.
         end
+
+        function val = get.fit_control_parameters(obj)
+            val = obj.fit_control_parameters_;
+        end
+
+        function obj = set.fit_control_parameters(obj, val)
+            obj.fit_control_parameters_ = obj.validate_fcp_3vec_( ...
+                val, 'HERBERT:mf_fitter_fminsearch:invalid_argument', 0, true, false);
+        end
     end
 
     methods (Access = protected)
+        function val = get_default_fit_control_parameters_(~)
+            val = mf_fitter_fminsearch.default_fit_control_parameters_;
+        end
+
         function tf = supports_bounds_(~)
             tf = true;
         end
@@ -50,7 +75,11 @@ classdef mf_fitter_fminsearch < mf_fitter_base
             end
 
             ctrl = obj.parse_control_options_(options);
-            max_iter = max(200 * npfree, ctrl.max_iter);
+            if ctrl.max_iter == obj.default_fit_control_parameters_(2)
+                max_iter = max(200 * npfree, ctrl.max_iter);
+            else
+                max_iter = ctrl.max_iter;
+            end
             if isfield(ctrl.extra, 'MaxIter')
                 max_iter = ctrl.extra.MaxIter;
             elseif isfield(ctrl.extra, 'MaxIterations')
@@ -62,11 +91,11 @@ classdef mf_fitter_fminsearch < mf_fitter_base
             elseif isfield(ctrl.extra, 'MaxFunctionEvaluations')
                 max_evals = ctrl.extra.MaxFunctionEvaluations;
             end
-            tol_x = min(1e-6, abs(ctrl.tol));
+            tol_x = ctrl.tol;
             if isfield(ctrl.extra, 'TolX')
                 tol_x = ctrl.extra.TolX;
             end
-            tol_fun = min(1e-6, abs(ctrl.tol));
+            tol_fun = ctrl.tol;
             if isfield(ctrl.extra, 'TolFun')
                 tol_fun = ctrl.extra.TolFun;
             end
@@ -108,7 +137,8 @@ classdef mf_fitter_fminsearch < mf_fitter_base
                     'WARNING: fminsearch did not converge within iteration/evaluation limit');
             end
 
-            [sig, cor] = obj.estimate_covariance_(eval_fn, wt, p_best, chisqr_red, options);
+            cov_opts = struct('fit_control_parameters', [ctrl.dp, ctrl.max_iter, ctrl.tol]);
+            [sig, cor] = obj.estimate_covariance_(eval_fn, wt, p_best, chisqr_red, cov_opts);
         end
     end
 end

@@ -4,7 +4,7 @@ function obj = set_options (obj, varargin)
 %   >> obj = obj.set_options ('-default')       % set default values for all options
 %   >> obj = obj.set_options (name, value)      % set the named option
 %   >> obj = obj.set_options (name, '-default') % set the named option to default
-%   >> obj = obj.set_options (name1, value1, name2, value2,...)       
+%   >> obj = obj.set_options (name1, value1, name2, value2,...)
 %                                               % set the named options ('-default'
 %                                               % is a valid value for any name)
 %
@@ -75,7 +75,11 @@ elseif numel(varargin)==1
     val_in = varargin{1};
     if ~isempty(val_in) && is_string(val_in) && strncmpi(val_in,'-default',max([2,numel(val_in)]))
         for i=1:numel(opt_names)
-            options.(opt_names{i}) = opt_funcs{i}();
+            if strcmp(opt_names{i}, 'fit_control_parameters')
+                [options.(opt_names{i}), ~, ~, obj] = opt_funcs{i}(obj);
+            else
+                options.(opt_names{i}) = opt_funcs{i}();
+            end
         end
         obj.options_ = options;
     else
@@ -94,9 +98,17 @@ elseif rem(numel(varargin),2)==0
                 i = find(tf);
                 val_in = varargin{2*k};
                 if ~isempty(val_in) && is_string(val_in) && strncmpi(val_in,'-default',max([2,numel(val_in)]))
-                    obj.options_.(opt_names{i}) = opt_funcs{i}();
+                    if strcmp(opt_names{i}, 'fit_control_parameters')
+                        [obj.options_.(opt_names{i}), ~, ~, obj] = opt_funcs{i}(obj);
+                    else
+                        obj.options_.(opt_names{i}) = opt_funcs{i}();
+                    end
                 else
-                    [val,ok,mess] = opt_funcs{i}(val_in);
+                    if strcmp(opt_names{i}, 'fit_control_parameters')
+                        [val,ok,mess,obj] = opt_funcs{i}(obj, val_in);
+                    else
+                        [val,ok,mess] = opt_funcs{i}(val_in);
+                    end
                     if ok
                         obj.options_.(opt_names{i}) = val;
                     else
