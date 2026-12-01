@@ -209,79 +209,123 @@ classdef test_mf_fitter < TestCase
         end
 
         function test_fit_control_parameters_setters_for_all_fitters(~)
-            specs = { ...
-                @mf_fitter_lsqr,         [1e-4,  20, 1e-3], 'HERBERT:mf_fitter_lsqr:invalid_argument',         false, true; ...
-                @mf_fitter_fminsearch,   [1e-4, 600, 1e-6], 'HERBERT:mf_fitter_fminsearch:invalid_argument',   true,  false; ...
-                @mf_fitter_lsqnonlin,    [1e-4, 100, 1e-6], 'HERBERT:mf_fitter_lsqnonlin:invalid_argument',    false, false; ...
-                @mf_fitter_particleswarm,[1e-4, 200, 1e-6], 'HERBERT:mf_fitter_particleswarm:invalid_argument',true,  false; ...
-                @mock_mf_fitter,         [1e-4, 200, 1e-6], 'HERBERT:mock_mf_fitter:invalid_argument',         true,  false  ...
+            common_bad = { ...
+                [], ...
+                [1, 2], ...
+                ones(1, 1, 3), ...
+                'invalid', ...
+                {1, 2, 3, 4}, ...
+                [1 + 1i, 2, 3, 4], ...
+                [NaN, 2, 3, 4], ...
+                [1, 2, 3, Inf] ...
             };
 
-            for k = 1:size(specs, 1)
-                ctor = specs{k, 1};
-                expected_default = specs{k, 2};
-                err_id = specs{k, 3};
-                allow_zero_dp = specs{k, 4};
-                allow_neg_tol = specs{k, 5};
-
-                f = ctor();
-                assertEqual(f.fit_control_parameters, expected_default);
-
-                % Valid row & column 3-element vectors
-                f.fit_control_parameters = [1e-3, 50, 1e-5];
-                assertEqual(f.fit_control_parameters, [1e-3, 50, 1e-5]);
-
-                f.fit_control_parameters = [2e-4; 0; 1e-4];
-                assertEqual(f.fit_control_parameters, [2e-4, 0, 1e-4]);
-
-                % Negative dp is valid (central finite differences)
-                f.fit_control_parameters = [-1e-4, 15, 1e-4];
-                assertEqual(f.fit_control_parameters, [-1e-4, 15, 1e-4]);
-
-                % Integer-valued non-double numeric input converts cleanly to double row
-                f.fit_control_parameters = single([1e-3, 25, 1e-5]);
-                assertEqual(class(f.fit_control_parameters), 'double');
-                assertElementsAlmostEqual(f.fit_control_parameters, [1e-3, 25, 1e-5], 'absolute', 1e-7);
-
-                % Zero / tiny dp handling differs by fitter
-                if allow_zero_dp
-                    f.fit_control_parameters = [0, 10, 1e-5];
-                    assertEqual(f.fit_control_parameters, [0, 10, 1e-5]);
-                else
-                    assertExceptionThrown(@() assign_fcp(f, [0, 10, 1e-5]), err_id);
-                    assertExceptionThrown(@() assign_fcp(f, [1e-13, 10, 1e-5]), err_id);
-                end
-
-                % Negative tol handling differs by fitter
-                if allow_neg_tol
-                    f.fit_control_parameters = [1e-4, 20, -1e-5];
-                    assertEqual(f.fit_control_parameters, [1e-4, 20, -1e-5]);
-                else
-                    assertExceptionThrown(@() assign_fcp(f, [1e-4, 20, -1e-5]), err_id);
-                end
-
-                % Common invalid inputs must throw child-specific invalid_argument
-                bad_inputs = { ...
-                    [], ...
-                    [1e-4, 20], ...
-                    [1e-4, 20, 1e-3, 1], ...
-                    ones(1, 1, 3), ...
-                    'invalid', ...
-                    {1e-4, 20, 1e-3}, ...
-                    [1e-4 + 1i, 20, 1e-3], ...
-                    [NaN, 20, 1e-3], ...
-                    [1e-4, 20, Inf], ...
-                    [1e-4, -1, 1e-3], ...
-                    [1e-4, 10.5, 1e-3] ...
-                };
-                for j = 1:numel(bad_inputs)
-                    assertExceptionThrown(@() assign_fcp(f, bad_inputs{j}), err_id);
-                end
-
-                % Reset restores subclass default
-                f = f.reset_fit_control_parameters();
-                assertEqual(f.fit_control_parameters, expected_default);
+            % 1. mf_fitter_lsqr: [rel_step, max_iter, tol_chisqr]
+            f_lsqr = mf_fitter_lsqr();
+            assertEqual(f_lsqr.fit_control_parameters, [1e-4, 20, 1e-3]);
+            f_lsqr.fit_control_parameters = [1e-3, 50, 1e-5];
+            assertEqual(f_lsqr.fit_control_parameters, [1e-3, 50, 1e-5]);
+            f_lsqr.fit_control_parameters = [-1e-4; 0; -1e-5];
+            assertEqual(f_lsqr.fit_control_parameters, [-1e-4, 0, -1e-5]);
+            f_lsqr.fit_control_parameters = single([1e-3, 25, 1e-5]);
+            assertEqual(class(f_lsqr.fit_control_parameters), 'double');
+            assertElementsAlmostEqual(f_lsqr.fit_control_parameters, [1e-3, 25, 1e-5], 'absolute', 1e-7);
+            lsqr_bad = [common_bad, { ...
+                [1e-4, 20, 1e-3, 1], ...
+                [0, 10, 1e-5], ...
+                [1e-13, 10, 1e-5], ...
+                [1e-4, -1, 1e-3], ...
+                [1e-4, 10.5, 1e-3] ...
+            }];
+            for j = 1:numel(lsqr_bad)
+                assertExceptionThrown(@() assign_fcp(f_lsqr, lsqr_bad{j}), ...
+                    'HERBERT:mf_fitter_lsqr:invalid_argument');
             end
+            f_lsqr = f_lsqr.reset_fit_control_parameters();
+            assertEqual(f_lsqr.fit_control_parameters, [1e-4, 20, 1e-3]);
+
+            % 2. mf_fitter_fminsearch & mock_mf_fitter: [max_iter, max_fun_evals, tol_x, tol_fun]
+            fmin_specs = { ...
+                @mf_fitter_fminsearch, 'HERBERT:mf_fitter_fminsearch:invalid_argument'; ...
+                @mock_mf_fitter,       'HERBERT:mock_mf_fitter:invalid_argument' ...
+            };
+            for k = 1:size(fmin_specs, 1)
+                f = fmin_specs{k, 1}();
+                err_id = fmin_specs{k, 2};
+                assertEqual(f.fit_control_parameters, [600, 1200, 1e-6, 1e-6]);
+                f.fit_control_parameters = [200, 400, 1e-5, 1e-7];
+                assertEqual(f.fit_control_parameters, [200, 400, 1e-5, 1e-7]);
+                f.fit_control_parameters = [0; 0; 0; 0];
+                assertEqual(f.fit_control_parameters, [0, 0, 0, 0]);
+                f.fit_control_parameters = single([100, 300, 1e-4, 1e-5]);
+                assertEqual(class(f.fit_control_parameters), 'double');
+                assertElementsAlmostEqual(f.fit_control_parameters, [100, 300, 1e-4, 1e-5], 'absolute', 1e-7);
+                fmin_bad = [common_bad, { ...
+                    [100, 200, 1e-5], ...
+                    [100, 200, 1e-5, 1e-5, 1], ...
+                    [-1, 200, 1e-5, 1e-5], ...
+                    [10.5, 200, 1e-5, 1e-5], ...
+                    [100, -1, 1e-5, 1e-5], ...
+                    [100, 200.5, 1e-5, 1e-5], ...
+                    [100, 200, -1e-5, 1e-5], ...
+                    [100, 200, 1e-5, -1e-5] ...
+                }];
+                for j = 1:numel(fmin_bad)
+                    assertExceptionThrown(@() assign_fcp(f, fmin_bad{j}), err_id);
+                end
+                f = f.reset_fit_control_parameters();
+                assertEqual(f.fit_control_parameters, [600, 1200, 1e-6, 1e-6]);
+            end
+
+            % 3. mf_fitter_lsqnonlin: [fd_step, max_iter, tol_fun, tol_step]
+            f_lsqn = mf_fitter_lsqnonlin();
+            assertEqual(f_lsqn.fit_control_parameters, [1e-4, 400, 1e-6, 1e-6]);
+            f_lsqn.fit_control_parameters = [1e-3, 150, 1e-5, 1e-7];
+            assertEqual(f_lsqn.fit_control_parameters, [1e-3, 150, 1e-5, 1e-7]);
+            f_lsqn.fit_control_parameters = [-1e-4; 0; 0; 0];
+            assertEqual(f_lsqn.fit_control_parameters, [-1e-4, 0, 0, 0]);
+            lsqn_bad = [common_bad, { ...
+                [1e-4, 100, 1e-6], ...
+                [1e-4, 100, 1e-6, 1e-6, 1], ...
+                [0, 100, 1e-6, 1e-6], ...
+                [1e-13, 100, 1e-6, 1e-6], ...
+                [1e-4, -1, 1e-6, 1e-6], ...
+                [1e-4, 10.5, 1e-6, 1e-6], ...
+                [1e-4, 100, -1e-6, 1e-6], ...
+                [1e-4, 100, 1e-6, -1e-6] ...
+            }];
+            for j = 1:numel(lsqn_bad)
+                assertExceptionThrown(@() assign_fcp(f_lsqn, lsqn_bad{j}), ...
+                    'HERBERT:mf_fitter_lsqnonlin:invalid_argument');
+            end
+            f_lsqn = f_lsqn.reset_fit_control_parameters();
+            assertEqual(f_lsqn.fit_control_parameters, [1e-4, 400, 1e-6, 1e-6]);
+
+            % 4. mf_fitter_particleswarm: [swarm_size, max_iter, max_stall_iter, tol_fun]
+            f_pso = mf_fitter_particleswarm();
+            assertEqual(f_pso.fit_control_parameters, [30, 200, 20, 1e-6]);
+            f_pso.fit_control_parameters = [40, 150, 10, 1e-5];
+            assertEqual(f_pso.fit_control_parameters, [40, 150, 10, 1e-5]);
+            f_pso.fit_control_parameters = [2; 0; 0; 0];
+            assertEqual(f_pso.fit_control_parameters, [2, 0, 0, 0]);
+            pso_bad = [common_bad, { ...
+                [30, 200, 1e-6], ...
+                [30, 200, 20, 1e-6, 1], ...
+                [1, 200, 20, 1e-6], ...
+                [0, 200, 20, 1e-6], ...
+                [10.5, 200, 20, 1e-6], ...
+                [30, -1, 20, 1e-6], ...
+                [30, 10.5, 20, 1e-6], ...
+                [30, 200, -1, 1e-6], ...
+                [30, 200, 5.5, 1e-6], ...
+                [30, 200, 20, -1e-6] ...
+            }];
+            for j = 1:numel(pso_bad)
+                assertExceptionThrown(@() assign_fcp(f_pso, pso_bad{j}), ...
+                    'HERBERT:mf_fitter_particleswarm:invalid_argument');
+            end
+            f_pso = f_pso.reset_fit_control_parameters();
+            assertEqual(f_pso.fit_control_parameters, [30, 200, 20, 1e-6]);
         end
 
         function test_set_option_fit_control_parameters_updates_selected_fitter(~)
@@ -296,46 +340,48 @@ classdef test_mf_fitter < TestCase
             assertEqual(kk.fitter.fit_control_parameters, [1e-4, 20, 1e-3]);
             assertEqual(kk.get_options('fit_control_parameters'), [1e-4, 20, 1e-3]);
 
-            % lsqr accepts negative tol via set_options and propagates to kk.fitter
+            % lsqr accepts 3-element vector with negative tol via set_options
             kk = kk.set_options('fit_control_parameters', [1e-3, 35, -1e-5]);
             assertEqual(kk.fitter.fit_control_parameters, [1e-3, 35, -1e-5]);
             assertEqual(kk.get_options('fit_control_parameters'), [1e-3, 35, -1e-5]);
 
-            % Switching fitter updates options to the new fitter's defaults
+            % Switching to fminsearch updates options to fminsearch's 4-element defaults
             kk = kk.set_fitter('fminsearch');
-            assertEqual(kk.fitter.fit_control_parameters, [1e-4, 600, 1e-6]);
-            assertEqual(kk.get_options('fit_control_parameters'), [1e-4, 600, 1e-6]);
+            assertEqual(kk.fitter.fit_control_parameters, [600, 1200, 1e-6, 1e-6]);
+            assertEqual(kk.get_options('fit_control_parameters'), [600, 1200, 1e-6, 1e-6]);
 
-            % fminsearch rejects negative tol via set_options
-            assertExceptionThrown(@() kk.set_options('fit_control_parameters', [1e-4, 50, -1e-5]), ...
+            % fminsearch rejects 3-element vector and negative tolerances via set_options
+            assertExceptionThrown(@() kk.set_options('fit_control_parameters', [1e-4, 50, 1e-5]), ...
+                'error_message:throw');
+            assertExceptionThrown(@() kk.set_options('fit_control_parameters', [50, 100, -1e-5, 1e-5]), ...
                 'error_message:throw');
 
-            % Setting fit_control_parameters updates selected fminsearch fitter and affects fit
+            % Setting fminsearch fit_control_parameters updates selected fitter and affects fit
             clob_warn = set_temporary_warning('off', 'HERBERT:mf_fitter_fminsearch:not_converged'); %#ok<NASGU>
-            kk_1iter = kk.set_options('fit_control_parameters', [1e-4, 1, 1e-6]);
-            assertEqual(kk_1iter.fitter.fit_control_parameters, [1e-4, 1, 1e-6]);
+            kk_1iter = kk.set_options('fit_control_parameters', [1, 10, 1e-6, 1e-6]);
+            assertEqual(kk_1iter.fitter.fit_control_parameters, [1, 10, 1e-6, 1e-6]);
             [~, fp_short] = kk_1iter.fit();
             assertFalse(fp_short.converged);
 
             kk_def = kk_1iter.set_options('fit_control_parameters', '-default');
-            assertEqual(kk_def.fitter.fit_control_parameters, [1e-4, 600, 1e-6]);
-            assertEqual(kk_def.get_options('fit_control_parameters'), [1e-4, 600, 1e-6]);
+            assertEqual(kk_def.fitter.fit_control_parameters, [600, 1200, 1e-6, 1e-6]);
+            assertEqual(kk_def.get_options('fit_control_parameters'), [600, 1200, 1e-6, 1e-6]);
 
             % Pre-configured fitter object syncs options on set_fitter
             custom = mock_mf_fitter();
-            custom.fit_control_parameters = [0, 250, 1e-5];
+            custom.fit_control_parameters = [250, 500, 1e-5, 1e-5];
             kk_custom = kk_def.set_fitter(custom);
-            assertEqual(kk_custom.fitter.fit_control_parameters, [0, 250, 1e-5]);
-            assertEqual(kk_custom.get_options('fit_control_parameters'), [0, 250, 1e-5]);
+            assertEqual(kk_custom.fitter.fit_control_parameters, [250, 500, 1e-5, 1e-5]);
+            assertEqual(kk_custom.get_options('fit_control_parameters'), [250, 500, 1e-5, 1e-5]);
 
             % Non-explicit fitter resolved from hor_config also receives set_options updates
             kk_auto = mfclass(x, y, e);
             set(hor_config, 'fitting_method', 'fminsearch', '-buffer');
-            assertEqual(kk_auto.get_options('fit_control_parameters'), [1e-4, 600, 1e-6]);
-            kk_auto = kk_auto.set_options('fit_control_parameters', [0, 150, 1e-5]);
+            assertEqual(kk_auto.get_options('fit_control_parameters'), [600, 1200, 1e-6, 1e-6]);
+            kk_auto = kk_auto.set_options('fit_control_parameters', [150, 300, 1e-5, 1e-5]);
             assertTrue(isa(kk_auto.fitter, 'mf_fitter_fminsearch'));
-            assertEqual(kk_auto.fitter.fit_control_parameters, [0, 150, 1e-5]);
-            assertEqual(kk_auto.get_options('fit_control_parameters'), [0, 150, 1e-5]);
+            assertEqual(kk_auto.fitter.fit_control_parameters, [150, 300, 1e-5, 1e-5]);
+            assertEqual(kk_auto.get_options('fit_control_parameters'), [150, 300, 1e-5, 1e-5]);
         end
     end
 end

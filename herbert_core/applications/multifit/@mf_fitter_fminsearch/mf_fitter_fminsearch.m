@@ -11,7 +11,7 @@ classdef mf_fitter_fminsearch < mf_fitter_base
     end
 
     properties (Constant, Access = protected)
-        default_fit_control_parameters_ = [1e-2, 600, 1e-2]
+        default_fit_control_parameters_ = [200, 200, 1e-4, 1e-4]
     end
 
     properties (Access = protected)
@@ -19,7 +19,7 @@ classdef mf_fitter_fminsearch < mf_fitter_base
     end
 
     properties (Dependent)
-        fit_control_parameters  % Control parameters [rel_step, max_iter, tol]
+        fit_control_parameters  % Control parameters [max_iter, max_fun_evals, tol_x, tol_fun]
     end
 
     methods
@@ -32,8 +32,22 @@ classdef mf_fitter_fminsearch < mf_fitter_base
         end
 
         function obj = set.fit_control_parameters(obj, val)
-            obj.fit_control_parameters_ = obj.validate_fcp_3vec_( ...
-                val, 'HERBERT:mf_fitter_fminsearch:invalid_argument', 0, true, false);
+            err_id = 'HERBERT:mf_fitter_fminsearch:invalid_argument';
+            val = obj.validate_fcp_vector_( ...
+                val, err_id, 4, '[max_iter, max_fun_evals, tol_x, tol_fun]');
+            if val(1) < 0 || rem(val(1), 1) ~= 0
+                error(err_id, 'Maximum number of iterations must be an integer >= 0');
+            end
+            if val(2) < 0 || rem(val(2), 1) ~= 0
+                error(err_id, 'Maximum number of function evaluations must be an integer >= 0');
+            end
+            if val(3) < 0
+                error(err_id, 'Parameter tolerance TolX must be >= 0');
+            end
+            if val(4) < 0
+                error(err_id, 'Function tolerance TolFun must be >= 0');
+            end
+            obj.fit_control_parameters_ = val;
         end
     end
 
@@ -75,27 +89,30 @@ classdef mf_fitter_fminsearch < mf_fitter_base
             end
 
             ctrl = obj.parse_control_options_(options);
-            if ctrl.max_iter == obj.default_fit_control_parameters_(2)
-                max_iter = max(200 * npfree, ctrl.max_iter);
-            else
-                max_iter = ctrl.max_iter;
+            fcp = ctrl.fcp;
+            max_iter = fcp(1);
+            if max_iter == obj.default_fit_control_parameters_(1)
+                max_iter = max(200 * npfree, max_iter);
             end
             if isfield(ctrl.extra, 'MaxIter')
                 max_iter = ctrl.extra.MaxIter;
             elseif isfield(ctrl.extra, 'MaxIterations')
                 max_iter = ctrl.extra.MaxIterations;
             end
-            max_evals = max(200 * npfree, max_iter * 2);
+            max_evals = fcp(2);
+            if max_evals == obj.default_fit_control_parameters_(2)
+                max_evals = max(200 * npfree, max_iter * 2);
+            end
             if isfield(ctrl.extra, 'MaxFunEvals')
                 max_evals = ctrl.extra.MaxFunEvals;
             elseif isfield(ctrl.extra, 'MaxFunctionEvaluations')
                 max_evals = ctrl.extra.MaxFunctionEvaluations;
             end
-            tol_x = ctrl.tol;
+            tol_x = fcp(3);
             if isfield(ctrl.extra, 'TolX')
                 tol_x = ctrl.extra.TolX;
             end
-            tol_fun = ctrl.tol;
+            tol_fun = fcp(4);
             if isfield(ctrl.extra, 'TolFun')
                 tol_fun = ctrl.extra.TolFun;
             end
@@ -137,8 +154,11 @@ classdef mf_fitter_fminsearch < mf_fitter_base
                     'WARNING: fminsearch did not converge within iteration/evaluation limit');
             end
 
-            cov_opts = struct('fit_control_parameters', [ctrl.dp, ctrl.max_iter, ctrl.tol]);
-            [sig, cor] = obj.estimate_covariance_(eval_fn, wt, p_best, chisqr_red, cov_opts);
+            dp = 1e-4;
+            if isfield(ctrl.extra, 'FinDiffRelStep')
+                dp = ctrl.extra.FinDiffRelStep;
+            end
+            [sig, cor] = obj.estimate_covariance_(eval_fn, wt, p_best, chisqr_red, struct('dp', dp));
         end
     end
 end

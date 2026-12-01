@@ -11,7 +11,7 @@ classdef mf_fitter_particleswarm < mf_fitter_base
     end
 
     properties (Constant, Access = protected)
-        default_fit_control_parameters_ = [1e-2, 200, 1e-2]
+        default_fit_control_parameters_ = [30, 200, 20, 1e-4]
     end
 
     properties (Access = protected)
@@ -19,7 +19,7 @@ classdef mf_fitter_particleswarm < mf_fitter_base
     end
 
     properties (Dependent)
-        fit_control_parameters  % Control parameters [rel_step, max_iter, tol]
+        fit_control_parameters  % Control parameters [swarm_size, max_iter, max_stall_iter, tol_fun]
     end
 
     methods
@@ -32,8 +32,22 @@ classdef mf_fitter_particleswarm < mf_fitter_base
         end
 
         function obj = set.fit_control_parameters(obj, val)
-            obj.fit_control_parameters_ = obj.validate_fcp_3vec_( ...
-                val, 'HERBERT:mf_fitter_particleswarm:invalid_argument', 0, true, false);
+            err_id = 'HERBERT:mf_fitter_particleswarm:invalid_argument';
+            val = obj.validate_fcp_vector_( ...
+                val, err_id, 4, '[swarm_size, max_iter, max_stall_iter, tol_fun]');
+            if val(1) < 2 || rem(val(1), 1) ~= 0
+                error(err_id, 'SwarmSize must be an integer >= 2');
+            end
+            if val(2) < 0 || rem(val(2), 1) ~= 0
+                error(err_id, 'Maximum number of iterations must be an integer >= 0');
+            end
+            if val(3) < 0 || rem(val(3), 1) ~= 0
+                error(err_id, 'Maximum stall iterations must be an integer >= 0');
+            end
+            if val(4) < 0
+                error(err_id, 'Function tolerance must be >= 0');
+            end
+            obj.fit_control_parameters_ = val;
         end
     end
 
@@ -80,18 +94,26 @@ classdef mf_fitter_particleswarm < mf_fitter_base
 
             [lb, ub] = obj.resolve_bounds_(npfree);
             ctrl = obj.parse_control_options_(options);
+            fcp = ctrl.fcp;
 
-            swarm_size = min(100, max(10 * npfree, 20));
+            swarm_size = fcp(1);
+            if swarm_size == obj.default_fit_control_parameters_(1)
+                swarm_size = min(100, max(10 * npfree, 20));
+            end
             if isfield(ctrl.extra, 'SwarmSize')
                 swarm_size = ctrl.extra.SwarmSize;
             end
-            max_iter = ctrl.max_iter;
+            max_iter = fcp(2);
             if isfield(ctrl.extra, 'MaxIterations')
                 max_iter = ctrl.extra.MaxIterations;
             elseif isfield(ctrl.extra, 'MaxIter')
                 max_iter = ctrl.extra.MaxIter;
             end
-            tol_fun = ctrl.tol;
+            max_stall = fcp(3);
+            if isfield(ctrl.extra, 'MaxStallIterations')
+                max_stall = ctrl.extra.MaxStallIterations;
+            end
+            tol_fun = fcp(4);
             if isfield(ctrl.extra, 'FunctionTolerance')
                 tol_fun = ctrl.extra.FunctionTolerance;
             end
@@ -113,6 +135,7 @@ classdef mf_fitter_particleswarm < mf_fitter_base
                 'Display', disp_mode, ...
                 'SwarmSize', swarm_size, ...
                 'MaxIterations', max_iter, ...
+                'MaxStallIterations', max_stall, ...
                 'FunctionTolerance', tol_fun);
 
             % Seed initial parameter guess inside the swarm if it lies within bounds
@@ -123,9 +146,6 @@ classdef mf_fitter_particleswarm < mf_fitter_base
                 opts.InitialSwarmMatrix = ctrl.extra.InitialSwarmMatrix;
             end
 
-            if isfield(ctrl.extra, 'MaxStallIterations')
-                opts.MaxStallIterations = ctrl.extra.MaxStallIterations;
-            end
             if isfield(ctrl.extra, 'HybridFcn')
                 opts.HybridFcn = ctrl.extra.HybridFcn;
             end
@@ -148,8 +168,11 @@ classdef mf_fitter_particleswarm < mf_fitter_base
                     'WARNING: particleswarm did not converge (exitflag = %d)', exitflag);
             end
 
-            cov_opts = struct('fit_control_parameters', [ctrl.dp, ctrl.max_iter, ctrl.tol]);
-            [sig, cor] = obj.estimate_covariance_(eval_fn, wt, p_best, chisqr_red, cov_opts);
+            dp = 1e-4;
+            if isfield(ctrl.extra, 'FinDiffRelStep')
+                dp = ctrl.extra.FinDiffRelStep;
+            end
+            [sig, cor] = obj.estimate_covariance_(eval_fn, wt, p_best, chisqr_red, struct('dp', dp));
         end
     end
 end

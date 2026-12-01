@@ -313,9 +313,7 @@ classdef (Abstract) mf_fitter_base
                 end
             end
 
-            ctrl.dp = fcp(1);
-            ctrl.max_iter = fcp(2);
-            ctrl.tol = fcp(3);
+            ctrl.fcp = fcp;
             ctrl.listing = listing;
             ctrl.extra = obj.fitter_params_;
         end
@@ -328,27 +326,16 @@ classdef (Abstract) mf_fitter_base
     end
 
     methods (Static, Access = protected)
-        function val = validate_fcp_3vec_(val, err_id, min_abs_dp, allow_neg_dp, allow_neg_tol)
-            % Validate a 3-element [rel_step, max_iter, tol] fit control vector.
-            if ~isnumeric(val) || ~isreal(val) || ~isvector(val) || numel(val) ~= 3 || ~all(isfinite(val))
+        function val = validate_fcp_vector_(val, err_id, expected_len, param_desc)
+            % Validate that fit_control_parameters is a finite real numeric
+            % vector of length expected_len and return a 1 x N double row.
+            if ~isnumeric(val) || ~isreal(val) || ~isvector(val) || ...
+                    numel(val) ~= expected_len || ~all(isfinite(val))
                 error(err_id, ...
                     ['Fit control parameters must be a finite real numeric vector ', ...
-                     'with three elements: [rel_step, max_iter, tol]']);
+                     'with %d elements: %s'], expected_len, param_desc);
             end
             val = double(val(:)');
-
-            if ~allow_neg_dp && val(1) < 0
-                error(err_id, 'Relative step length must be >= 0');
-            end
-            if min_abs_dp > 0 && abs(val(1)) < min_abs_dp
-                error(err_id, 'Relative step length magnitude must be >= %g', min_abs_dp);
-            end
-            if val(2) < 0 || rem(val(2), 1) ~= 0
-                error(err_id, 'Maximum number of iterations must be an integer >= 0');
-            end
-            if ~allow_neg_tol && val(3) < 0
-                error(err_id, 'Convergence tolerance must be >= 0');
-            end
         end
         function [yval, wt] = extract_data_and_weights_(w, xye)
             % Extract column vectors of data values yval and weights 1/sigma.
@@ -381,9 +368,13 @@ classdef (Abstract) mf_fitter_base
             end
 
             dp = 1e-4;
-            if isstruct(options) && isfield(options, 'fit_control_parameters') && ...
-                    ~isempty(options.fit_control_parameters)
-                dp = options.fit_control_parameters(1);
+            if isstruct(options)
+                if isfield(options, 'dp') && ~isempty(options.dp)
+                    dp = options.dp;
+                elseif isfield(options, 'fit_control_parameters') && ...
+                        ~isempty(options.fit_control_parameters)
+                    dp = options.fit_control_parameters(1);
+                end
             end
             if dp == 0
                 dp = 1e-4;

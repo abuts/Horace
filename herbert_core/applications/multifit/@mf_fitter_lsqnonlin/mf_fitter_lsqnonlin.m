@@ -11,7 +11,7 @@ classdef mf_fitter_lsqnonlin < mf_fitter_base
     end
 
     properties (Constant, Access = protected)
-        default_fit_control_parameters_ = [1e-2, 100, 1e-2]
+        default_fit_control_parameters_ = [1e-2, 100, 1e-3, 1e-3]
     end
 
     properties (Access = protected)
@@ -19,7 +19,7 @@ classdef mf_fitter_lsqnonlin < mf_fitter_base
     end
 
     properties (Dependent)
-        fit_control_parameters  % Control parameters [rel_step, max_iter, tol]
+        fit_control_parameters  % Control parameters [fd_step, max_iter, tol_fun, tol_step]
     end
 
     methods
@@ -32,8 +32,22 @@ classdef mf_fitter_lsqnonlin < mf_fitter_base
         end
 
         function obj = set.fit_control_parameters(obj, val)
-            obj.fit_control_parameters_ = obj.validate_fcp_3vec_( ...
-                val, 'HERBERT:mf_fitter_lsqnonlin:invalid_argument', 1e-12, true, false);
+            err_id = 'HERBERT:mf_fitter_lsqnonlin:invalid_argument';
+            val = obj.validate_fcp_vector_( ...
+                val, err_id, 4, '[fd_step, max_iter, tol_fun, tol_step]');
+            if abs(val(1)) < 1e-12
+                error(err_id, 'Finite difference step size magnitude must be >= 1e-12');
+            end
+            if val(2) < 0 || rem(val(2), 1) ~= 0
+                error(err_id, 'Maximum number of iterations must be an integer >= 0');
+            end
+            if val(3) < 0
+                error(err_id, 'Function tolerance must be >= 0');
+            end
+            if val(4) < 0
+                error(err_id, 'Step tolerance must be >= 0');
+            end
+            obj.fit_control_parameters_ = val;
         end
     end
 
@@ -94,27 +108,35 @@ classdef mf_fitter_lsqnonlin < mf_fitter_base
             end
 
             ctrl = obj.parse_control_options_(options);
+            fcp = ctrl.fcp;
             if isfield(ctrl.extra, 'Algorithm')
                 alg = ctrl.extra.Algorithm;
             end
-            if ctrl.dp < 0
+            dp = fcp(1);
+            if isfield(ctrl.extra, 'FiniteDifferenceStepSize')
+                dp = ctrl.extra.FiniteDifferenceStepSize;
+            end
+            if dp < 0
                 fd_type = 'central';
             else
                 fd_type = 'forward';
             end
-            fd_step = abs(ctrl.dp);
+            if isfield(ctrl.extra, 'FiniteDifferenceType')
+                fd_type = ctrl.extra.FiniteDifferenceType;
+            end
+            fd_step = abs(dp);
 
-            max_iter = ctrl.max_iter;
+            max_iter = fcp(2);
             if isfield(ctrl.extra, 'MaxIterations')
                 max_iter = ctrl.extra.MaxIterations;
             elseif isfield(ctrl.extra, 'MaxIter')
                 max_iter = ctrl.extra.MaxIter;
             end
-            tol_fun = ctrl.tol;
+            tol_fun = fcp(3);
             if isfield(ctrl.extra, 'FunctionTolerance')
                 tol_fun = ctrl.extra.FunctionTolerance;
             end
-            tol_step = tol_fun;
+            tol_step = fcp(4);
             if isfield(ctrl.extra, 'StepTolerance')
                 tol_step = ctrl.extra.StepTolerance;
             end

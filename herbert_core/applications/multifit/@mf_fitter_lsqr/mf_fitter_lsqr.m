@@ -32,8 +32,15 @@ classdef mf_fitter_lsqr < mf_fitter_base
         end
 
         function obj = set.fit_control_parameters(obj, val)
-            obj.fit_control_parameters_ = obj.validate_fcp_3vec_( ...
-                val, 'HERBERT:mf_fitter_lsqr:invalid_argument', 1e-12, true, true);
+            err_id = 'HERBERT:mf_fitter_lsqr:invalid_argument';
+            val = obj.validate_fcp_vector_(val, err_id, 3, '[rel_step, max_iter, tol_chisqr]');
+            if abs(val(1)) < 1e-12
+                error(err_id, 'Relative step length magnitude must be >= 1e-12');
+            end
+            if val(2) < 0 || rem(val(2), 1) ~= 0
+                error(err_id, 'Maximum number of iterations must be an integer >= 0');
+            end
+            obj.fit_control_parameters_ = val;
         end
 
         function [p_best, sig, cor, chisqr_red, converged] = fit(obj, w, xye, ...

@@ -10,19 +10,22 @@ function obj = set_options (obj, varargin)
 %
 % Available options are:
 %
-%   fit_control_parameters  Vector of values: [dp, max_iter, tol]
-%               dp          Relative change in parameter value for calculation
-%                          of numerical derivative [default: 10^-4]
-%                           - if dp > 0    calculate as (f(p+h)-f(p))/h
-%                           - if dp < 0    calculate as (f(p+h)-f(p-h))/(2h)
-%                          where h = abs(p*dp)
-%               max_iter    Maximum number of iterations [Default: 20]
-%               tol         Convergence criterion: convergence to the minimum
-%                          is deemed to have occured if chi-squared improves
-%                          by less than:
-%                             relative quantity: tol (tol>0)
-%                           - absolute quantity: tol (tol<0)
-%                          [Default: 10^-3]
+%   fit_control_parameters  Vector of control parameters for the active fitter
+%               (see obj.fitter.fit_control_parameters for the active fitter):
+%               - 'lsqr' (default): [dp, max_iter, tol]  [Default: [1e-4, 20, 1e-3]]
+%                   dp          Relative change in parameter value for numerical
+%                              derivative (|dp| >= 1e-12):
+%                               - dp > 0: forward difference (f(p+h)-f(p))/h
+%                               - dp < 0: central difference (f(p+h)-f(p-h))/(2h)
+%                   max_iter    Maximum number of iterations (integer >= 0)
+%                   tol         Chi-squared convergence criterion:
+%                               > 0 relative change; < 0 absolute change
+%               - 'fminsearch': [max_iter, max_fun_evals, tol_x, tol_fun]
+%                               [Default: [600, 1200, 1e-6, 1e-6]]
+%               - 'lsqnonlin':  [fd_step, max_iter, tol_fun, tol_step]
+%                               [Default: [1e-4, 400, 1e-6, 1e-6]]
+%               - 'particleswarm': [swarm_size, max_iter, max_stall_iter, tol_fun]
+%                               [Default: [30, 200, 20, 1e-6]]
 %
 %   listing     Verbosity of output listing to screen:
 %                =0 for no printing to command window 
