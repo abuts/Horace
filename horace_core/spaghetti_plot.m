@@ -530,6 +530,9 @@ if opt.logscale
 end
 
 wdisp(1).title = title1(1:lnbrk);
+if nout>0
+    out{1} = wdisp;
+end
 if nout>2
     [fig_,axes_,plots_]=plot(wdisp);
     out{3} = fig_;
